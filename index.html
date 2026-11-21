@@ -15,8 +15,24 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="style.css">
   <script src="theme.js"></script>
+  <script src="https://leeyunhome.github.io/ga.js" async></script>
 </head>
 <body>
+  <a href="https://leeyunhome.github.io/" class="lyh-hub-back" aria-label="프로젝트 허브로 돌아가기">← 허브</a>
+  <style>
+    .lyh-hub-back { display: none; }
+    @media (max-width: 700px) {
+      .lyh-hub-back {
+        display: inline-flex; align-items: center;
+        position: fixed; bottom: 14px; left: 14px; z-index: 9999;
+        background: var(--card); color: var(--text);
+        font-family: inherit; font-weight: 600; font-size: 12px; line-height: 1;
+        padding: 8px 14px; border-radius: 20px;
+        border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0, 0, 0, .2);
+        text-decoration: none;
+      }
+    }
+  </style>
   <header>
     <div class="topbar">
       <nav class="tabs" aria-label="화면 전환">
