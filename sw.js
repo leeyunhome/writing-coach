@@ -8,6 +8,9 @@ const FONT_CACHE = 'fonts-v1';
 const SHELL_FILES = [
   './',
   'index.html',
+  'start.js',
+  'usage.js',
+  'practice.html',
   'style.css',
   'scoring.js',
   'sound.js',

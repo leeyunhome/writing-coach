@@ -167,6 +167,7 @@
       stroke = { points: [toPoint(e)] };
       cell.strokes.push(stroke);
       state.undoStack.push(cell);
+      Usage.markWrote('practice');
       clearResult(cell);
       redraw(cell);
     });
@@ -184,9 +185,41 @@
       if (e.pointerId !== activeId) return;
       activeId = null;
       stroke = null;
+      saveThumbSoon();
     };
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
+  }
+
+  // ---------- 처음 화면의 "이어서" 그림 ----------
+
+  const THUMB_CELLS = 8;
+  let thumbTimer = null;
+
+  /** 마지막으로 쓴 칸까지 이어지는 칸 몇 개를 한 줄로 이어 붙여 처음 화면에 보일 그림으로 남깁니다. */
+  function saveThumbNow() {
+    clearTimeout(thumbTimer);
+    thumbTimer = null;
+    let last = -1;
+    state.cells.forEach((cell, i) => { if (cell.strokes.length) last = i; });
+    if (last < 0) return;
+    const first = Math.max(0, last - THUMB_CELLS + 1);
+    const cells = state.cells.slice(first, last + 1);
+    const side = cells[0].canvas.width;
+    const gap = Math.round(side * 0.08);
+    const strip = document.createElement('canvas');
+    strip.width = cells.length * side + (cells.length - 1) * gap;
+    strip.height = side;
+    const ctx = strip.getContext('2d');
+    ctx.fillStyle = Theme.color('paper');
+    ctx.fillRect(0, 0, strip.width, strip.height);
+    cells.forEach((cell, i) => ctx.drawImage(cell.canvas, i * (side + gap), 0, side, side));
+    Usage.saveThumb('practice', strip, { x: 0, y: 0, w: strip.width, h: strip.height }, state.text, Theme.color('paper'));
+  }
+
+  function saveThumbSoon() {
+    clearTimeout(thumbTimer);
+    thumbTimer = setTimeout(saveThumbNow, 800);
   }
 
   // ---------- 채점 ----------
@@ -859,6 +892,17 @@
     Theme.bindSelect($('theme'));
     window.addEventListener('themechange', redrawAll);
     $('advise').addEventListener('click', requestAdvice);
+
+    // 처음 화면의 "이어서" 카드에서 왔으면 마지막에 쓰던 문장으로 시작합니다.
+    const fromStart = new URLSearchParams(location.search).get('text');
+    if (fromStart && fromStart.trim()) {
+      state.text = Array.from(fromStart.trim()).slice(0, MAX_CHARS).join('');
+      if (PRESETS.includes(state.text)) preset.value = state.text;
+      else $('customText').value = state.text;
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && thumbTimer) saveThumbNow();
+    });
 
     build();
     renderHistory();

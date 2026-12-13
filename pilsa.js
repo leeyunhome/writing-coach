@@ -31,6 +31,7 @@
   const MORE_LINES = 6;
   const MAX_LINES = 80;
   const DAYS_SHOWN = 10;
+  const THUMB_LINES = 3;
 
   const state = {
     textId: TEXTS[0].id,
@@ -105,7 +106,20 @@
       return flat;
     });
     const ok = write(KEY.page(state.textId), JSON.stringify({ lines: state.lines, strokes }));
+    saveThumb();
     showNotice(ok ? '' : '쓴 글씨를 이 기기에 보관하지 못했습니다. 저장 공간이 찼을 수 있으니, 남기려면 이미지로 저장해 주세요.');
+  }
+
+  /** 마지막 획 둘레의 몇 줄을 처음 화면의 "이어서" 그림으로 남깁니다. */
+  function saveThumb() {
+    const last = state.strokes[state.strokes.length - 1];
+    if (!last || !last.points.length) return;
+    const lineIndex = Math.floor(last.points[last.points.length - 1].y);
+    const top = Math.max(0, Math.min(state.lines - THUMB_LINES, lineIndex - THUMB_LINES + 2));
+    const dpr = window.devicePixelRatio || 1;
+    const lineH = state.gap * dpr;
+    const crop = { x: 0, y: Math.round(top * lineH), w: canvas.width, h: Math.round(Math.min(THUMB_LINES, state.lines) * lineH) };
+    Usage.saveThumb('pilsa', canvas, crop, currentText().title, Theme.color('paper'));
   }
 
   function savePageSoon() {
@@ -302,6 +316,7 @@
       state.strokes.push(stroke);
       live = LiveStroke(stroke.points[0]);
       recordDay();
+      Usage.markWrote('pilsa');
     });
 
     canvas.addEventListener('pointermove', (e) => {
