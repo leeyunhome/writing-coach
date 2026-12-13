@@ -8,6 +8,7 @@
     days: 'usage.days',                    // { 'YYYY-MM-DD': ['practice', 'pilsa'] } 그날 실제로 쓴 화면
     choices: 'usage.choices',              // [{ t, screen, pos }] 처음 화면에서 고른 카드와 그 카드의 위치
     thumb: (screen) => 'usage.thumb.' + screen,   // { img, label, t } 마지막으로 쓴 것의 작은 그림
+    opens: 'usage.opens',                  // { 'YYYY-MM-DD': { app: n, tab: n } } 화면을 연 횟수와 연 경로
   };
   const MAX_CHOICES = 1000;
   const THUMB_WIDTH = 360;
@@ -118,5 +119,60 @@
     return thumb && typeof thumb.img === 'string' && thumb.img.startsWith('data:image/') ? thumb : null;
   }
 
-  global.Usage = { SCREENS, dayKey, markWrote, writtenDays, logChoice, loadChoices, saveThumb, loadThumb };
+  // ---------- 연 경로: 홈 화면 앱인지 브라우저 탭인지 ----------
+  // iPad에서는 홈 화면 앱과 Safari 탭이 저장 공간을 따로 써서, 섞어 쓰면 기록이 둘로 갈라집니다.
+
+  function isHomeScreenApp() {
+    return global.matchMedia('(display-mode: standalone)').matches || global.navigator.standalone === true;
+  }
+
+  function recordOpen() {
+    const mode = isHomeScreenApp() ? 'app' : 'tab';
+    const d = dayKey(new Date());
+    const opens = read(KEY.opens);
+    const all = opens && typeof opens === 'object' && !Array.isArray(opens) ? opens : {};
+    const today = all[d] && typeof all[d] === 'object' ? all[d] : {};
+    today[mode] = (today[mode] || 0) + 1;
+    all[d] = today;
+    write(KEY.opens, all);
+  }
+
+  function openTotals() {
+    const opens = read(KEY.opens);
+    const total = { app: 0, tab: 0 };
+    if (opens && typeof opens === 'object') {
+      for (const day of Object.values(opens)) {
+        if (day && typeof day === 'object') {
+          total.app += Number(day.app) || 0;
+          total.tab += Number(day.tab) || 0;
+        }
+      }
+    }
+    return total;
+  }
+
+  /** 태블릿·휴대폰의 브라우저 탭에서 열렸으면 맨 위에 한 줄로 알립니다. 막지는 않습니다. */
+  function showTabNotice() {
+    if (isHomeScreenApp() || !global.matchMedia('(pointer: coarse)').matches) return;
+    const note = document.createElement('p');
+    note.className = 'sub notice tabnotice';
+    note.setAttribute('role', 'status');
+    note.textContent = '브라우저 탭에서 열려 있습니다. 기록이 홈 화면 앱과 따로 저장되니, 홈 화면에 추가한 아이콘으로 열어 주세요.';
+    const header = document.querySelector('header');
+    if (header) header.after(note);
+    else document.body.prepend(note);
+  }
+
+  /** 브라우저가 저장 공간이 부족할 때 이 앱의 기록을 지우지 않게 부탁합니다(허락 여부는 브라우저가 정함). */
+  function askPersist() {
+    if (global.navigator.storage && global.navigator.storage.persist) {
+      global.navigator.storage.persist().catch(() => {});
+    }
+  }
+
+  recordOpen();
+  showTabNotice();
+  askPersist();
+
+  global.Usage = { SCREENS, dayKey, markWrote, writtenDays, logChoice, loadChoices, saveThumb, loadThumb, isHomeScreenApp, openTotals };
 })(window);

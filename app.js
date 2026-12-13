@@ -31,6 +31,9 @@
   const HISTORY_KEY = 'writingCoach.history';
   const HISTORY_SHOWN = 8;
   const SIZE_KEY = 'writingCoach.size';
+  const TEXT_KEY = 'writingCoach.text';     // 마지막으로 연습한 문장(필사가 마지막 글을 기억하듯)
+  const PAGES_KEY = 'writingCoach.pages';   // 문장별로 쓴 획. { 문장: { t, cells: [[x,y,p,...], ...] } }
+  const PAGES_KEPT = 20;
   const TAGS_UNDER_CELL_MIN = 88;   // 이보다 작은 칸은 문제 표시가 칸 밑에 들어가지 않아 요약에 모아 보여 줍니다
   const LOW_SCORE_SHOWN = 5;
 
@@ -90,8 +93,70 @@
       const cell = { ch, strokes: [], result: null, canvas, resultEl };
       state.cells.push(cell);
       attachInput(cell);
-      redraw(cell);
     }
+    restorePage();
+    state.cells.forEach(redraw);
+  }
+
+  // ---------- 쓴 획 보관 (필사 화면과 같은 방식: 문장별 자동 보관) ----------
+
+  function loadPages() {
+    try {
+      const pages = JSON.parse(localStorage.getItem(PAGES_KEY));
+      return pages && typeof pages === 'object' && !Array.isArray(pages) ? pages : {};
+    } catch {
+      return {};
+    }
+  }
+
+  /** 이 문장에 전에 쓴 획을 칸에 되살립니다. 한 획 취소는 칸 순서대로 되돌립니다. */
+  function restorePage() {
+    const page = loadPages()[state.text];
+    if (!page || !Array.isArray(page.cells)) return;
+    state.cells.forEach((cell, i) => {
+      const saved = page.cells[i];
+      if (!Array.isArray(saved)) return;
+      for (const flat of saved) {
+        if (!Array.isArray(flat)) continue;
+        const points = [];
+        for (let k = 0; k + 2 < flat.length; k += 3) points.push({ x: flat[k], y: flat[k + 1], p: flat[k + 2] });
+        if (points.length) {
+          cell.strokes.push({ points });
+          state.undoStack.push(cell);
+        }
+      }
+    });
+  }
+
+  let pageTimer = null;
+
+  function savePageNow() {
+    clearTimeout(pageTimer);
+    pageTimer = null;
+    const round = (v, n) => Math.round(v * n) / n;
+    const cells = state.cells.map((cell) => cell.strokes.map((stroke) => {
+      const flat = [];
+      for (const pt of stroke.points) flat.push(round(pt.x, 1000), round(pt.y, 1000), round(pt.p, 100));
+      return flat;
+    }));
+    const pages = loadPages();
+    if (cells.some((strokes) => strokes.length)) {
+      pages[state.text] = { t: Date.now(), cells };
+    } else {
+      delete pages[state.text];
+    }
+    // 오래 안 쓴 문장부터 지워 저장 공간을 아낍니다.
+    const kept = Object.entries(pages).sort((a, b) => (b[1].t || 0) - (a[1].t || 0)).slice(0, PAGES_KEPT);
+    try {
+      localStorage.setItem(PAGES_KEY, JSON.stringify(Object.fromEntries(kept)));
+    } catch {
+      // 저장 공간이 찼거나 사생활 보호 모드: 보관 없이 계속 씁니다.
+    }
+  }
+
+  function savePageSoon() {
+    clearTimeout(pageTimer);
+    pageTimer = setTimeout(savePageNow, 400);
   }
 
   function redraw(cell) {
@@ -185,6 +250,7 @@
       if (e.pointerId !== activeId) return;
       activeId = null;
       stroke = null;
+      savePageSoon();
       saveThumbSoon();
     };
     canvas.addEventListener('pointerup', end);
@@ -806,8 +872,18 @@
   function setText(text) {
     const trimmed = text.trim();
     if (!trimmed) return;
+    if (pageTimer) savePageNow();   // 바꾸기 전 문장의 획을 먼저 보관합니다
     state.text = Array.from(trimmed).slice(0, MAX_CHARS).join('');
+    rememberText();
     ensureFont().then(build);
+  }
+
+  function rememberText() {
+    try {
+      localStorage.setItem(TEXT_KEY, state.text);
+    } catch {
+      // 기억하지 못해도 이번에는 고른 문장으로 씁니다.
+    }
   }
 
   function init() {
@@ -874,9 +950,13 @@
       cell.strokes.pop();
       clearResult(cell);
       redraw(cell);
+      savePageSoon();
     });
 
     $('clear').addEventListener('click', () => {
+      if (!state.cells.some((cell) => cell.strokes.length)) return;
+      // 쓴 획을 보관하므로 필사 화면처럼 한 번 묻습니다.
+      if (!window.confirm('이 문장에 쓴 글씨를 모두 지울까요? 되돌릴 수 없습니다.')) return;
       for (const cell of state.cells) {
         cell.strokes = [];
         clearResult(cell);
@@ -884,6 +964,7 @@
       }
       state.undoStack = [];
       summary.hidden = true;
+      savePageNow();
     });
 
     $('grade').addEventListener('click', grade);
@@ -894,14 +975,24 @@
     $('advise').addEventListener('click', requestAdvice);
 
     // 처음 화면의 "이어서" 카드에서 왔으면 마지막에 쓰던 문장으로 시작합니다.
-    const fromStart = new URLSearchParams(location.search).get('text');
+    let fromStart = new URLSearchParams(location.search).get('text');
+    if (!fromStart) {
+      try {
+        fromStart = localStorage.getItem(TEXT_KEY);
+      } catch {
+        fromStart = null;
+      }
+    }
     if (fromStart && fromStart.trim()) {
       state.text = Array.from(fromStart.trim()).slice(0, MAX_CHARS).join('');
       if (PRESETS.includes(state.text)) preset.value = state.text;
       else $('customText').value = state.text;
+      rememberText();
     }
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden' && thumbTimer) saveThumbNow();
+      if (document.visibilityState !== 'hidden') return;
+      if (pageTimer) savePageNow();
+      if (thumbTimer) saveThumbNow();
     });
 
     build();

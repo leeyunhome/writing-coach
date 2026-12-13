@@ -137,6 +137,8 @@
       `쓴 날(전체): 칸 연습 ${total.practice}일 · 필사 ${total.pilsa}일`,
       `처음 화면에서 고른 횟수: 칸 연습 ${picked.practice}회 · 필사 ${picked.pilsa}회`,
     ];
+    const opens = Usage.openTotals();
+    lines.push(`연 경로: 홈 화면 앱 ${opens.app}회 · 브라우저 탭 ${opens.tab}회`);
     if (choices.length) {
       lines.push(`앞자리(왼쪽·위) 카드를 고른 비율: ${Math.round((firstSlot / choices.length) * 100)}% (${choices.length}회 중 ${firstSlot}회)`);
     }
