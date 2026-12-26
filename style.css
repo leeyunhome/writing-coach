@@ -219,6 +219,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .themepick { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
 
 /* 필사 화면 */
+.touchhint { display: none; }
+@media (pointer: coarse) { .touchhint { display: block; } }
 .customtext { display: flex; gap: 6px; align-items: flex-start; margin-top: 10px; }
 .customtext textarea {
   flex: 1; font: inherit; color: var(--text); padding: 8px 12px;

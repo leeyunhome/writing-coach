@@ -32,6 +32,7 @@
   const MAX_LINES = 80;
   const DAYS_SHOWN = 10;
   const THUMB_LINES = 3;
+  const TWO_FINGER_MS = 300;   // 첫 손가락 뒤 이 시간 안에 둘째 손가락이 닿으면 쓰기가 아니라 넘기기로 봅니다
 
   const state = {
     textId: TEXTS[0].id,
@@ -313,6 +314,7 @@
 
   function attachInput() {
     let activeId = null;
+    let activeTouchAt = 0;   // 손가락으로 쓰기 시작한 때. 펜·마우스면 0
     let stroke = null;
     let live = null;
     let scrollId = null;
@@ -333,7 +335,21 @@
         return;
       }
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (activeId !== null) return;
+      if (activeId !== null) {
+        // 펜 없이 손가락으로 쓸 때: 두 손가락이 거의 함께 닿으면 방금 그은 자국을 지우고 화면을 넘깁니다.
+        // 한참 쓰는 중에 닿은 손바닥은 무시해, 쓰던 획을 잃지 않게 합니다.
+        if (e.pointerType === 'touch' && activeTouchAt && e.timeStamp - activeTouchAt < TWO_FINGER_MS) {
+          e.preventDefault();
+          state.strokes.pop();
+          activeId = null;
+          stroke = null;
+          live = null;
+          layout();
+          scrollId = e.pointerId;
+          scrollY = e.clientY;
+        }
+        return;
+      }
 
       e.preventDefault();
       try {
@@ -342,12 +358,10 @@
         // 붙잡지 못해도 종이 안에서는 그대로 쓸 수 있습니다.
       }
       activeId = e.pointerId;
+      activeTouchAt = e.pointerType === 'touch' ? e.timeStamp : 0;
       stroke = { points: [toPoint(e)] };
       state.strokes.push(stroke);
-      state.paperW = Math.max(state.paperW, width / unit);
       live = LiveStroke(stroke.points[0]);
-      recordDay();
-      Usage.markWrote('pilsa');
     });
 
     canvas.addEventListener('pointermove', (e) => {
@@ -373,6 +387,10 @@
       activeId = null;
       stroke = null;
       live = null;
+      // 넘기려다 생긴 자국은 쓴 날로 세지 않도록, 획을 마쳤을 때 기록합니다.
+      state.paperW = Math.max(state.paperW, width / unit);
+      recordDay();
+      Usage.markWrote('pilsa');
       savePageSoon();
     };
     canvas.addEventListener('pointerup', end);

@@ -32,6 +32,7 @@
       if (document.querySelector(`link[data-theme-font="${href}"]`)) continue;
       const link = document.createElement('link');
       link.rel = 'stylesheet';
+      link.crossOrigin = 'anonymous';   // 서비스 워커가 오프라인용으로 보관할 수 있게 합니다
       link.href = href;
       link.dataset.themeFont = href;
       document.head.append(link);
