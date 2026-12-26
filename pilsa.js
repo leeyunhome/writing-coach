@@ -38,6 +38,7 @@
     custom: '',
     gap: 52,          // 줄 간격(px)
     lines: BASE_LINES,
+    paperW: 0,        // 이 장에 쓸 때 가장 넓었던 종이 너비(줄 간격 단위)
     strokes: [],      // { points: [{ x, y, p }] }, 좌표는 줄 간격 단위
     penSeen: false,   // 펜을 한 번이라도 쓰면 손가락은 필기 대신 화면 넘기기에 씁니다
   };
@@ -46,6 +47,7 @@
   const paper = $('paper');
   const canvas = $('ink');
   let width = 0;      // 종이 너비(px)
+  let unit = state.gap;   // 실제로 그리는 줄 간격(px). 쓴 글씨가 종이보다 넓으면 state.gap보다 작아집니다
 
   // ---------- 저장 ----------
 
@@ -76,6 +78,7 @@
   function loadPage() {
     state.strokes = [];
     state.lines = BASE_LINES;
+    state.paperW = 0;
     let page = null;
     try {
       page = JSON.parse(read(KEY.page(state.textId)));
@@ -84,6 +87,7 @@
     }
     if (!page || !Array.isArray(page.strokes)) return;
     if (Number.isInteger(page.lines)) state.lines = Math.max(BASE_LINES, Math.min(MAX_LINES, page.lines));
+    if (page.w > 0) state.paperW = page.w;
     for (const flat of page.strokes) {
       if (!Array.isArray(flat)) continue;
       const points = [];
@@ -105,7 +109,7 @@
       for (const pt of stroke.points) flat.push(round(pt.x, 1000), round(pt.y, 1000), round(pt.p, 100));
       return flat;
     });
-    const ok = write(KEY.page(state.textId), JSON.stringify({ lines: state.lines, strokes }));
+    const ok = write(KEY.page(state.textId), JSON.stringify({ lines: state.lines, w: round(state.paperW, 1000), strokes }));
     saveThumb();
     showNotice(ok ? '' : '쓴 글씨를 이 기기에 보관하지 못했습니다. 저장 공간이 찼을 수 있으니, 남기려면 이미지로 저장해 주세요.');
   }
@@ -113,11 +117,14 @@
   /** 마지막 획 둘레의 몇 줄을 처음 화면의 "이어서" 그림으로 남깁니다. */
   function saveThumb() {
     const last = state.strokes[state.strokes.length - 1];
-    if (!last || !last.points.length) return;
+    if (!last || !last.points.length) {
+      Usage.clearThumb('pilsa', currentText().title);   // 다 지웠으면 처음 화면에도 남기지 않습니다
+      return;
+    }
     const lineIndex = Math.floor(last.points[last.points.length - 1].y);
     const top = Math.max(0, Math.min(state.lines - THUMB_LINES, lineIndex - THUMB_LINES + 2));
     const dpr = window.devicePixelRatio || 1;
-    const lineH = state.gap * dpr;
+    const lineH = unit * dpr;
     const crop = { x: 0, y: Math.round(top * lineH), w: canvas.width, h: Math.round(Math.min(THUMB_LINES, state.lines) * lineH) };
     Usage.saveThumb('pilsa', canvas, crop, currentText().title, Theme.color('paper'));
   }
@@ -158,13 +165,13 @@
 
   // ---------- 종이와 그리기 ----------
 
-  const strokeWidth = (p) => Math.max(1.2, state.gap * 0.05 * (0.5 + p));
+  const strokeWidth = (p) => Math.max(1.2, unit * 0.05 * (0.5 + p));
 
   const midpoint = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
   /** from에서 to까지, ctrl을 당기는 점으로 한 곡선 한 토막 */
   function drawCurve(ctx, from, ctrl, to, p) {
-    const g = state.gap;
+    const g = unit;
     ctx.beginPath();
     ctx.lineWidth = strokeWidth(p);
     ctx.moveTo(from.x * g, from.y * g);
@@ -173,7 +180,7 @@
   }
 
   function drawLine(ctx, from, to, p) {
-    const g = state.gap;
+    const g = unit;
     ctx.beginPath();
     ctx.lineWidth = strokeWidth(p);
     ctx.moveTo(from.x * g, from.y * g);
@@ -183,7 +190,7 @@
 
   function drawDot(ctx, pt) {
     ctx.beginPath();
-    ctx.arc(pt.x * state.gap, pt.y * state.gap, strokeWidth(pt.p) / 2, 0, Math.PI * 2);
+    ctx.arc(pt.x * unit, pt.y * unit, strokeWidth(pt.p) / 2, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -208,7 +215,7 @@
 
   /** 쓰는 중인 획: 들어오는 점을 바로 보정해 한 토막씩 이어 그립니다. */
   function LiveStroke(first) {
-    const smoother = Ink.createSmoother(state.gap);
+    const smoother = Ink.createSmoother(unit);
     let prev = smoother.push(first);
     let prevMid = prev;
     let moved = false;
@@ -240,7 +247,7 @@
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const stroke of state.strokes) {
-      drawSmoothed(ctx, Ink.smoothPoints(stroke.points, state.gap));
+      drawSmoothed(ctx, Ink.smoothPoints(stroke.points, unit));
     }
   }
 
@@ -255,13 +262,36 @@
     return ctx;
   }
 
+  /**
+   * 쓴 글씨가 모두 종이 안에 들어오는 줄 간격(px). 가로로 쓰고 세로로 돌리거나 줄 간격을 넓혀
+   * 글씨가 종이보다 넓어지면, 오른쪽이 잘리지 않게 줄과 글씨를 함께 줄입니다.
+   */
+  function fitUnit() {
+    let right = 0;
+    for (const stroke of state.strokes) {
+      for (const pt of stroke.points) if (pt.x > right) right = pt.x;
+    }
+    if (right === 0) return state.gap;
+    right += 0.1;   // 획 굵기만큼의 여유
+    // 종이 밖으로 끌려 나간 획 때문에 필요 이상 줄어들지 않게 합니다.
+    if (state.paperW > 0) right = Math.min(right, state.paperW);
+    return Math.min(state.gap, width / right);
+  }
+
   /** 종이 크기를 다시 잡고 전부 다시 그립니다. 줄은 CSS 배경이 그립니다. */
   function layout() {
     const dpr = window.devicePixelRatio || 1;
-    width = Math.max(1, Math.floor(paper.clientWidth));
-    const height = state.lines * state.gap;
-    paper.style.setProperty('--gap', state.gap + 'px');
-    canvas.style.height = height + 'px';
+    let height = 0;
+    // 종이 높이가 바뀌면 PC에서는 스크롤바가 생기거나 없어져 너비도 바뀌므로, 달라졌으면 한 번 더 잽니다.
+    for (let pass = 0; pass < 2; pass++) {
+      const measured = Math.max(1, Math.floor(paper.clientWidth));
+      if (pass > 0 && measured === width) break;
+      width = measured;
+      unit = fitUnit();
+      height = state.lines * unit;
+      paper.style.setProperty('--gap', unit + 'px');
+      canvas.style.height = height + 'px';
+    }
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     const ctx = inkContext();
@@ -275,8 +305,8 @@
   function toPoint(e) {
     const rect = canvas.getBoundingClientRect();
     return {
-      x: (e.clientX - rect.left) / state.gap,
-      y: (e.clientY - rect.top) / state.gap,
+      x: (e.clientX - rect.left) / unit,
+      y: (e.clientY - rect.top) / unit,
       p: e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.5,
     };
   }
@@ -314,6 +344,7 @@
       activeId = e.pointerId;
       stroke = { points: [toPoint(e)] };
       state.strokes.push(stroke);
+      state.paperW = Math.max(state.paperW, width / unit);
       live = LiveStroke(stroke.points[0]);
       recordDay();
       Usage.markWrote('pilsa');
@@ -403,7 +434,7 @@
     // 소리는 이미지를 다 만든 뒤에 내므로, 버튼을 누른 지금 소리 장치를 먼저 깨워 둡니다(iPad).
     Sound.unlock();
     const scale = 2;
-    const g = state.gap;
+    const g = unit;
     const footer = 36;
     const height = state.lines * g;
     const out = document.createElement('canvas');
@@ -459,6 +490,15 @@
 
   // ---------- 시작 ----------
 
+  /** 이 장에 쓴 글씨를 지우고 빈 장으로 되돌립니다. */
+  function clearPage() {
+    state.strokes = [];
+    state.lines = BASE_LINES;
+    state.paperW = 0;
+    layout();
+    savePageNow();
+  }
+
   function init() {
     state.custom = read(KEY.custom) || '';
     $('customText').value = state.custom;
@@ -489,17 +529,25 @@
       state.gap = Number(gapSelect.value);
       write(KEY.gap, String(state.gap));
       layout();
+      showNotice(unit < state.gap ? '쓴 글씨가 잘리지 않도록 고른 줄 간격보다 좁게 보여 줍니다.' : '');
     });
 
     $('customForm').addEventListener('submit', (e) => {
       e.preventDefault();
-      state.custom = $('customText').value.trim();
+      const next = $('customText').value.trim();
+      if (next === state.custom) return;
+      // 오타만 고친 것일 수도 있으므로, 쓴 글씨를 지울지 묻습니다.
+      const fresh = state.strokes.length > 0 && window.confirm(
+        '이 장에 쓴 글씨가 있습니다. 지우고 새 장에서 시작할까요?\n취소를 누르면 글씨는 두고 글만 바꿉니다.');
+      state.custom = next;
       write(KEY.custom, state.custom);
       renderPassage();
+      if (fresh) clearPage();
     });
 
     $('undo').addEventListener('click', () => {
       if (state.strokes.pop()) {
+        if (state.strokes.length === 0) state.paperW = 0;
         layout();
         savePageSoon();
       }
@@ -508,10 +556,7 @@
     $('clear').addEventListener('click', () => {
       if (state.strokes.length === 0) return;
       if (!window.confirm('이 장에 쓴 글씨를 모두 지울까요? 되돌릴 수 없습니다.')) return;
-      state.strokes = [];
-      state.lines = BASE_LINES;
-      layout();
-      savePageNow();
+      clearPage();
       Sound.play('erase');
     });
 

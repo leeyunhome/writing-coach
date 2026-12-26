@@ -144,14 +144,17 @@
       pages[state.text] = { t: Date.now(), cells };
     } else {
       delete pages[state.text];
+      Usage.clearThumb('practice', state.text);   // 다 지웠으면 처음 화면에도 남기지 않습니다
     }
     // 오래 안 쓴 문장부터 지워 저장 공간을 아낍니다.
     const kept = Object.entries(pages).sort((a, b) => (b[1].t || 0) - (a[1].t || 0)).slice(0, PAGES_KEPT);
+    let ok = true;
     try {
       localStorage.setItem(PAGES_KEY, JSON.stringify(Object.fromEntries(kept)));
     } catch {
-      // 저장 공간이 찼거나 사생활 보호 모드: 보관 없이 계속 씁니다.
+      ok = false;   // 저장 공간이 찼거나 사생활 보호 모드: 알리고 보관 없이 계속 씁니다.
     }
+    $('saveNotice').hidden = ok;
   }
 
   function savePageSoon() {
@@ -951,6 +954,7 @@
       clearResult(cell);
       redraw(cell);
       savePageSoon();
+      saveThumbSoon();
     });
 
     $('clear').addEventListener('click', () => {
@@ -976,7 +980,14 @@
 
     // 처음 화면의 "이어서" 카드에서 왔으면 마지막에 쓰던 문장으로 시작합니다.
     let fromStart = new URLSearchParams(location.search).get('text');
-    if (!fromStart) {
+    if (fromStart) {
+      // 주소에 남겨 두면 문장을 바꾼 뒤 새로고침할 때 카드의 문장으로 되돌아갑니다.
+      try {
+        history.replaceState(null, '', location.pathname);
+      } catch {
+        // 주소를 못 바꾸는 환경(file://)에서는 그대로 둡니다.
+      }
+    } else {
       try {
         fromStart = localStorage.getItem(TEXT_KEY);
       } catch {

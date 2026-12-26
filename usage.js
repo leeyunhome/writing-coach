@@ -114,6 +114,17 @@
     write(KEY.thumb(screen), { img, label, t: Date.now() });
   }
 
+  /** 그림에 담긴 글(label)을 다 지웠을 때 그림도 없앱니다. 다른 글의 그림이면 그대로 둡니다. */
+  function clearThumb(screen, label) {
+    const thumb = loadThumb(screen);
+    if (!thumb || thumb.label !== label) return;
+    try {
+      localStorage.removeItem(KEY.thumb(screen));
+    } catch {
+      // 지우지 못해도 쓰는 데는 지장이 없습니다.
+    }
+  }
+
   function loadThumb(screen) {
     const thumb = read(KEY.thumb(screen));
     return thumb && typeof thumb.img === 'string' && thumb.img.startsWith('data:image/') ? thumb : null;
@@ -174,5 +185,5 @@
   showTabNotice();
   askPersist();
 
-  global.Usage = { SCREENS, dayKey, markWrote, writtenDays, logChoice, loadChoices, saveThumb, loadThumb, isHomeScreenApp, openTotals };
+  global.Usage = { SCREENS, dayKey, markWrote, writtenDays, logChoice, loadChoices, saveThumb, clearThumb, loadThumb, isHomeScreenApp, openTotals };
 })(window);
