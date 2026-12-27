@@ -230,6 +230,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* 쓰는 동안 글이 계속 보이도록 위에 붙여 둡니다. */
 .passage { position: sticky; top: 0; z-index: 1; max-height: 34vh; overflow-y: auto; }
 .passage p { margin: 4px 0 0; white-space: pre-line; font-family: var(--passage-font); font-size: 17px; line-height: 1.7; }
+.passage .source { font-size: 12px; }
 
 .paper {
   --gap: 52px;

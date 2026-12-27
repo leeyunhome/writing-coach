@@ -7,15 +7,18 @@
   const TEXTS = [
     {
       id: 'seosi', title: '서시', author: '윤동주',
+      source: '『하늘과 바람과 별과 시』(1948), 현대 표기로 옮김',
       body: '죽는 날까지 하늘을 우러러\n한 점 부끄럼이 없기를,\n잎새에 이는 바람에도\n나는 괴로워했다.\n별을 노래하는 마음으로\n모든 죽어 가는 것을 사랑해야지\n그리고 나한테 주어진 길을\n걸어가야겠다.\n\n오늘 밤에도 별이 바람에 스치운다.',
     },
     {
       id: 'saeroungil', title: '새로운 길', author: '윤동주',
+      source: '『하늘과 바람과 별과 시』(1948), 현대 표기로 옮김',
       body: '내를 건너서 숲으로\n고개를 넘어서 마을로\n\n어제도 가고 오늘도 갈\n나의 길 새로운 길\n\n민들레가 피고 까치가 날고\n아가씨가 지나고 바람이 일고\n\n나의 길은 언제나 새로운 길\n오늘도…… 내일도……\n\n내를 건너서 숲으로\n고개를 넘어서 마을로',
     },
     {
       id: 'jindallae', title: '진달래꽃', author: '김소월',
-      body: '나 보기가 역겨워\n가실 때에는\n말없이 고이 보내 드리우리다\n\n영변에 약산\n진달래꽃\n아름 따다 가실 길에 뿌리우리다\n\n가시는 걸음 걸음\n놓인 그 꽃을\n사뿐히 즈려밟고 가시옵소서\n\n나 보기가 역겨워\n가실 때에는\n죽어도 아니 눈물 흘리우리다',
+      source: '『진달래꽃』(1925), 현대 표기로 옮김',
+      body: '나 보기가 역겨워\n가실 때에는\n말없이 고이 보내 드리우리다\n\n영변에 약산\n진달래꽃\n아름 따다 가실 길에 뿌리우리다\n\n가시는 걸음걸음\n놓인 그 꽃을\n사뿐히 즈려밟고 가시옵소서\n\n나 보기가 역겨워\n가실 때에는\n죽어도 아니 눈물 흘리우리다',
     },
   ];
   const CUSTOM_ID = 'custom';
@@ -151,7 +154,14 @@
     heading.textContent = text.author ? `${text.title} · ${text.author}` : text.title;
     const body = document.createElement('p');
     body.textContent = text.body || '아래 칸에 필사할 글을 넣고 적용을 눌러 주세요.';
-    box.append(heading, body);
+    box.append(heading);
+    if (text.source) {   // 직접 입력한 글에는 출처가 없습니다
+      const source = document.createElement('div');
+      source.className = 'sub source';
+      source.textContent = `출처: ${text.source}`;
+      box.append(source);
+    }
+    box.append(body);
     $('customForm').hidden = state.textId !== CUSTOM_ID;
   }
 
